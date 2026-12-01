@@ -790,7 +790,7 @@ const STAGES = [
 ];
 // 단계 보스: pats 쓰는 패턴 · summon 소환하는 졸개 · bc 탄 색 [평소, 분노] · hp 체력 배율
 const BOSSES = {
-  bone:   { nm:'해골 왕',     c:'#e8e2cf', r:52, hp:.45, spd:1,   pats:['rush','rings','summon'],  summon:['skul','zomb'], bc:['#f0e6c8','#ff9a6b'] },   // 첫 클리어가 너무 오래 걸려서 체력 .6 → .45
+  bone:   { nm:'해골 왕',     c:'#e8e2cf', r:52, hp:.45, spd:1,   pats:['rush','rings','summon'],  summon:['skul','zomb'], bc:['#f0e6c8','#ff9a6b'], ease:{ rushSpd:.6, wind:1.7, aimLock:true, toWall:true } },   // 돌진이 너무 빨라서: 속도 0.6배 · 멈춤 1.7배 · 방향 미리 고정 + 예고선 (옆으로 비키면 피함) · 돌진은 벽까지 쭉 직진 ·첫 클리어가 너무 오래 걸려서 체력 .6 → .45
   spider: { nm:'거미 여왕',   c:'#3b8a4a', r:56, hp:.85, spd:1.1, pats:['spiral','wall','summon'], summon:['bat','wisp'],  bc:['#9cff6b','#e4ff3b'],
             ease:{ spiral:1.5, wall:1.3, gap:1.35 } },   // 탄막 패턴뿐이라 쉴 틈이 없음 → 나선 간격 1.5배 · 벽 간격 1.3배 · 빈틈 1.35배
   golem:  { nm:'강철 골렘',   c:'#8a8f9c', r:66, hp:1.4, spd:.8, pats:['meteor','rush','rings','quake','boulder','magma'],  summon:[],              bc:['#ffb46b','#ff7040'],
@@ -1331,15 +1331,24 @@ function finalAI(e, a, d2p, dt) {
   } else if (e.pat === 'rush') {     // 벽에 튕기는 연속 돌진
     if (e.rushT > 0) {
       e.rushT -= dt;
-      e.x += Math.cos(e.rushAng)*e.spd*4.4*dt; e.y += Math.sin(e.rushAng)*e.spd*4.4*dt;
+      const rs = e.spd*4.4*(e.ease.rushSpd || 1);   // ease.rushSpd: 보스별 돌진 속도 배율
+      e.x += Math.cos(e.rushAng)*rs*dt; e.y += Math.sin(e.rushAng)*rs*dt;
       const A2 = S.arena, lo = A2.h - e.r;
-      if (Math.abs(e.x - A2.x) > lo) { e.x = A2.x + Math.sign(e.x - A2.x)*lo; e.rushAng = Math.PI - e.rushAng; S.shake = Math.max(S.shake, 7); }
-      if (Math.abs(e.y - A2.y) > lo) { e.y = A2.y + Math.sign(e.y - A2.y)*lo; e.rushAng = -e.rushAng; S.shake = Math.max(S.shake, 7); }
+      let wall = false;
+      if (Math.abs(e.x - A2.x) > lo) { e.x = A2.x + Math.sign(e.x - A2.x)*lo; e.rushAng = Math.PI - e.rushAng; S.shake = Math.max(S.shake, 7); wall = true; }
+      if (Math.abs(e.y - A2.y) > lo) { e.y = A2.y + Math.sign(e.y - A2.y)*lo; e.rushAng = -e.rushAng; S.shake = Math.max(S.shake, 7); wall = true; }
+      if (wall && e.ease.toWall) {   // toWall: 튕기지 않고 벽에 부딪히면 멈춤 (돌진은 벽까지 쭉 직진)
+        e.rushT = 0; S.shake = Math.max(S.shake, 10);
+        particles(e.x, e.y, 14, '#f0e6c8', 220, .4, 4);
+        tone(70, .25, 'square', .1, 40);
+      }
       particles(e.x, e.y, e.kind === 'golem' ? 4 : 2, e.kind === 'golem' ? '#ff9a3d' : '#c27bff', 60, .35, 4);
     } else if ((e.windT -= dt) > 0) {
-      // 돌진 전 잠깐 멈춤 (피할 틈)
+      // 돌진 전 잠깐 멈춤 (피할 틈) · aimLock: 멈출 때 방향을 정하고 예고선을 보여 줌 → 옆으로 비켜서 피할 수 있음
+      if (e.ease.aimLock && !e.aimSet) { e.aimAng = a; e.aimSet = true; }
     } else if (e.rushLeft > 0) {
-      e.rushLeft--; e.rushT = .75; e.windT = (e.enraged ? .3 : .45) * (e.ease.wind || 1); e.rushAng = a;
+      e.rushLeft--; e.rushT = e.ease.toWall ? 6 : .75; e.windT = (e.enraged ? .3 : .45) * (e.ease.wind || 1);
+      e.rushAng = e.ease.aimLock && e.aimSet ? e.aimAng : a; e.aimSet = false;
       popText(e.x, e.y - e.r - 14, '돌진!', '#ff9eb0');
       tone(90, .4, 'sawtooth', .13, 200);
     } else e.patT = 0;
@@ -2026,6 +2035,14 @@ function drawBossFx() {
     ctx.setLineDash([10, 8]);
     ctx.beginPath(); ctx.arc(e.x, e.y, e.r + 30 + k*20, 0, TAU); ctx.stroke();
     ctx.setLineDash([]);
+  }
+  if (e.ease.aimLock && e.pat === 'rush' && e.rushT <= 0 && e.windT > 0 && e.aimSet) {   // 돌진 예고선 (이 방향으로 돌진)
+    const L = 1400, w = e.r*2;
+    ctx.save(); ctx.translate(e.x, e.y); ctx.rotate(e.aimAng);
+    ctx.fillStyle = `rgba(255,90,90,${.12 + Math.sin(S.t*25)*.06})`; ctx.fillRect(0, -w/2, L, w);
+    ctx.strokeStyle = 'rgba(255,120,120,.8)'; ctx.lineWidth = 2; ctx.setLineDash([14, 10]);
+    ctx.beginPath(); ctx.moveTo(0, -w/2); ctx.lineTo(L, -w/2); ctx.moveTo(0, w/2); ctx.lineTo(L, w/2); ctx.stroke();
+    ctx.setLineDash([]); ctx.restore();
   }
   if (golem && e.pat === 'rush' && e.rushT <= 0 && e.windT > 0) {   // 돌진 직전: 몸이 달아오름
     ctx.fillStyle = `rgba(255,90,30,${.25 + Math.sin(S.t*40)*.15})`;
