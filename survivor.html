@@ -446,7 +446,7 @@ const GEARMAX = (BOSS_TEST || OPEN_TEST) && GEAR_Q === 'max';   // ?open=1&gear=
 // ?show=1 (보스 테스트·만렙 테스트와 함께) : 보스 쇼 — 보스 고유 색은 그대로 두고 디테일 추가 (마법진·룬·빛줄기·탄 반짝임·불꽃놀이) · 화려한 기술 위주 · 보스 체력 2배 · 결투 중엔 안 맞음 (구경용)
 const SHOW = (BOSS_TEST || OPEN_TEST || MAX_TEST) && new URLSearchParams(location.search).has('show');
 if (SHOW) document.title += ' ✨보스 쇼';
-const GEAR_TEST = (BOSS_TEST && (GEAR_Q === '1' || GEAR5 || GEARMAX))   // ?boss=N&gear=1 : 3단계쯤의 보통 장비로 보스 테스트
+const GEAR_TEST = (BOSS_TEST && (['1','2','3','4','5'].includes(GEAR_Q) || GEARMAX))   // ?boss=N&gear=2~5 : 그 단계에 도착할 때쯤 장비로 보스 테스트 (gear=1 = 3단계)
                || (OPEN_TEST && new URLSearchParams(location.search).get('gear') !== '0');
 if (GEAR_TEST) document.title += GEARMAX ? ' + 상점 MAX' : ' + 장비';
 const SAVE_KEY = MAX_TEST ? 'survivor_save_maxtest' : GEARMAX ? 'survivor_save_shopmax' : OPEN_TEST ? (GEAR_TEST ? 'survivor_save_open_gear' : 'survivor_save_open') : GEAR_TEST ? 'survivor_save_bosstest_gear' : BOSS_TEST ? 'survivor_save_bosstest' : 'survivor_save_v1';
@@ -513,14 +513,17 @@ if (MAX_TEST || GEARMAX) {
     SV.equip[sl] = best;
   }
 }
-// 장비 보스 테스트: 1·2단계를 몇 판 돌면 살 수 있는 정도 (대검 · 사슬 갑옷 · 독수리의 눈 · 훈련 일부)
+// 장비 테스트: ?gear=N → N단계에 도착할 때쯤 모이는 장비 (단계마다 2판씩 돈다고 보고 단계 골드 배율로 나눔 · 5단계 도착 ≈ 5000골드)
+// ?gear=1 은 예전 그대로 3단계 장비
+const GEAR_TIERS = {
+  2: { meta:{ mhp:3, mdmg:2, mspd:1, mdash:1 },         equip:{ weapon:'sword', armor:'chain', acc:'coin' } },   // ≈ 850골드
+  3: { meta:{ mhp:4, mdmg:4, mspd:2, mdash:1 },         equip:{ weapon:'great', armor:'chain', acc:'eye' } },    // ≈ 2000골드
+  4: { meta:{ mhp:5, mdmg:5, mspd:2, mdash:2 },         equip:{ weapon:'great', armor:'plate', acc:'eye' } },    // ≈ 3300골드
+  5: { meta:{ mhp:6, mdmg:6, mspd:3, mdash:2, mrev:1 }, equip:{ weapon:'holy',  armor:'chain', acc:'eye' } },    // ≈ 5000골드
+};
 if (GEAR_TEST && !GEARMAX) {
-  SV.meta = { mhp:4, mdmg:4, mspd:2, mdash:1 };
-  SV.equip = { weapon:'great', armor:'chain', acc:'eye' };
-  if (GEAR5) {   // 5단계 도착 장비: 전설의 성검 · 사슬 갑옷 · 독수리의 눈 · 훈련 (체력6 피해6 속도3 대시2 부활1)
-    SV.meta = { mhp:6, mdmg:6, mspd:3, mdash:2, mrev:1 };
-    SV.equip = { weapon:'holy', armor:'chain', acc:'eye' };
-  }
+  const T = GEAR_TIERS[GEAR_Q === '1' || !GEAR_TIERS[GEAR_Q] ? 3 : GEAR_Q];
+  SV.meta = { ...T.meta }; SV.equip = { ...T.equip };
   for (const id of Object.values(SV.equip)) SV.owned[id] = true;
 }
 const pct = v => (v >= 0 ? '+' : '-') + Math.round(Math.abs(v)*100) + '%';
@@ -557,19 +560,19 @@ const HEROES = {
     ds:'조준 사격으로 시작 · 멀리서 싸우는 균형형',
     st:'체력 100 · 속도 172' },
   guard:  { ico:'🧄', nm:'수호자', start:'garlic', hp:45, spd:.86, def:.10,
-    c:'#8de0a0', glow:'140,230,160', cape:'#1f4030', unlock:0,
+    c:'#8de0a0', glow:'140,230,160', cape:'#1f4030', unlock:0, foe:1,
     ds:'성역으로 시작 · 적에게 붙어 태우는 돌격형',
     st:'체력 145 · 속도 148 · 받는 피해 -10%' },
   witch:  { ico:'❄️', nm:'서리 마녀', start:'frost', hp:-10, spd:1, def:0,
-    c:'#bfe8ff', glow:'150,210,255', cape:'#1d3a5c', unlock:1,
+    c:'#bfe8ff', glow:'150,210,255', cape:'#1d3a5c', unlock:1, foe:2,
     ds:'냉기 파동으로 시작 · 적을 느리게 묶어 두는 제어형',
     st:'체력 90 · 속도 172' },
   storm:  { ico:'⚡', nm:'뇌전술사', start:'bolt', hp:-5, spd:1.04, def:0,
-    c:'#fff27a', glow:'255,240,120', cape:'#3a2f6b', unlock:2,
+    c:'#fff27a', glow:'255,240,120', cape:'#3a2f6b', unlock:2, foe:3,
     ds:'연쇄 번개로 시작 · 여러 적을 한꺼번에 노리는 광역형',
     st:'체력 95 · 속도 179' },
   hunter: { ico:'🗡️', nm:'사냥꾼', start:'knife', hp:-15, spd:1.15, def:0,
-    c:'#d9a066', glow:'230,170,100', cape:'#4a2a18', unlock:3,
+    c:'#d9a066', glow:'230,170,100', cape:'#4a2a18', unlock:3, foe:4,
     ds:'마법 단검으로 시작 · 빠르게 치고 빠지는 기동형',
     st:'체력 85 · 속도 198' },
   tinker: { ico:'🛰️', nm:'기술자', start:'sat', hp:20, spd:.92, def:.05,
@@ -579,6 +582,10 @@ const HEROES = {
 };
 let curHero = 'wander';
 const hero = () => HEROES[curHero];
+// 천적 보너스: 단계를 깨고 열린 영웅으로 바로 다음 단계(foe)에 가면 그 단계 최종 보스에게 강함
+// 보스에게 주는 피해 +25%
+const FOE = { dmg:1.25 };
+const isFoe = () => hero().foe === curStage;
 const heroOpen = k => MAX_TEST || BOSS_TEST || OPEN_TEST || HEROES[k].unlock === null || !!SV.sClr?.[HEROES[k].unlock];
 if (SV.hero && HEROES[SV.hero] && heroOpen(SV.hero)) curHero = SV.hero;
 
@@ -1144,6 +1151,9 @@ function spawnFinal() {
     pat:'chase', patT:2, last:'', fireCd:0, spAng:0, ringN:0, rushT:0, rushLeft:0, windT:0, enraged:false
   };
   S.enemies.push(S.boss);
+  if (isFoe()) {   // 천적 보너스 알림
+    setTimeout(() => popText(p.x, p.y - 150, `천적! ${hero().nm}은(는) ${B.nm}에게 강하다`, '#8dffb0', true), S.st.boss === 'lord' ? 3300 : 1300);
+  }
   if (S.st.boss === 'lord') {
     S.cine = { k:'intro', t0:S.t, d:2.6, nm:B.nm };
     const A2 = S.arena;
@@ -2413,6 +2423,7 @@ function tickStrikes(dt) {
 // ══════════════════════════ 피해 처리 ══════════════════════════
 function damageEnemy(e, base, fx, fy, kb, silent, forceCrit) {
   if (e.hp <= 0) return;   // 같은 프레임에 이미 죽은 적
+  if (e.final && isFoe()) base *= FOE.dmg;   // 천적 보너스
   const { d, crit } = rollDamage(base, forceCrit);
   e.hp -= d; e.hit = 0.12; S.dmgDone += d;
   if (kb && !e.boss) {
@@ -3856,7 +3867,7 @@ function openHeroes() {
     el.innerHTML = `<span class="key">${i + 1}</span>
       <div class="ico">${open ? h.ico : '🔒'}</div>
       <div class="nm">${open ? h.nm : '???'}</div>
-      ${open ? `<div class="ds">${h.ds}</div><div class="st">${h.st}</div>`
+      ${open ? `<div class="ds">${h.ds}</div><div class="st">${h.st}</div>${h.foe != null ? `<div class="st" style="color:#8dffb0">⚔ ${h.foe + 1}단계 보스 천적: 보스에게 주는 피해 +25%</div>` : ''}`
              : `<div class="ds">${h.unlock + 1}단계를 클리어하면 열려요</div>`}`;
     if (open) el.onclick = () => pickHero(k);
     box.appendChild(el);
