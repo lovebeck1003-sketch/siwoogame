@@ -586,6 +586,10 @@ const hero = () => HEROES[curHero];
 // 보스에게 주는 피해 +25%
 const FOE = { dmg:1.25 };
 const isFoe = () => hero().foe === curStage;
+// 보스 추가 피해: 여러 적을 노리는 무기는 보스 한 마리에게 약해서 (시뮬: 성역 수호자·냉기 서리 마녀·번개 뇌전술사가 방랑자보다 보스를 3~4배 오래 잡음)
+// 그 무기로 시작하는 캐릭터일 때만 · 보스(중간 보스 포함)에게 주는 피해만 배로 (다른 캐릭터가 레벨업으로 얻은 무기는 그대로)
+const BOSS_WPN = { garlic:10, frost:23, bolt:7 };
+const bw = (k, e) => e.boss && S.heroWeapon === k ? BOSS_WPN[k] : 1;
 const heroOpen = k => MAX_TEST || BOSS_TEST || OPEN_TEST || HEROES[k].unlock === null || !!SV.sClr?.[HEROES[k].unlock];
 if (SV.hero && HEROES[SV.hero] && heroOpen(SV.hero)) curHero = SV.hero;
 
@@ -2247,7 +2251,7 @@ function fireBolt() {
     const e = nearestEnemy(S.p, used); if (!e) break;
     used.add(e);
     S.zaps.push({ kind:'bolt', x:e.x, y:e.y, l:.22, ml:.22, seed:Math.random()*999, evo });
-    damageEnemy(e, base, e.x, e.y - 100, 120, false, evo);
+    damageEnemy(e, base*bw('bolt', e), e.x, e.y - 100, 120, false, evo);
   }
   if (used.size) SFX.bolt();
 }
@@ -2257,7 +2261,7 @@ function tickGarlic(dt) {
   for (const e of S.enemies) {
     if (dist2(e, S.p) < (rad + e.r)**2) {
       const before = e.hp;
-      damageEnemy(e, dps*dt, S.p.x, S.p.y, 24, true);
+      damageEnemy(e, dps*dt*bw('garlic', e), S.p.x, S.p.y, 24, true);
       if (evo && S.p.hp < S.p.maxhp)
         S.p.hp = Math.min(S.p.maxhp, S.p.hp + (before - e.hp) * 0.08);
     }
@@ -2342,7 +2346,7 @@ function fireFrost() {
   for (const e of [...S.enemies]) {
     if (dist2(e, S.p) >= (rad + e.r)**2) continue;
     e.slow = evo ? 2.5 : 2; e.slowMul = evo ? (e.boss ? .3 : 0) : .5;
-    damageEnemy(e, dmg, S.p.x, S.p.y, 60);
+    damageEnemy(e, dmg*bw('frost', e), S.p.x, S.p.y, 60);
   }
   tone(1500, .3, 'sine', .07, 600); noise(.2, .06, 4000);
 }
@@ -3867,7 +3871,7 @@ function openHeroes() {
     el.innerHTML = `<span class="key">${i + 1}</span>
       <div class="ico">${open ? h.ico : '🔒'}</div>
       <div class="nm">${open ? h.nm : '???'}</div>
-      ${open ? `<div class="ds">${h.ds}</div><div class="st">${h.st}</div>${h.foe != null ? `<div class="st" style="color:#8dffb0">⚔ ${h.foe + 1}단계 보스 천적: 보스에게 주는 피해 +25%</div>` : ''}`
+      ${open ? `<div class="ds">${h.ds}</div><div class="st">${h.st}</div>${h.foe != null ? `<div class="st" style="color:#8dffb0">⚔ ${h.foe + 1}단계 보스 천적: 보스에게 주는 피해 +25%</div>` : ''}${BOSS_WPN[h.start] ? `<div class="st" style="color:#ffb86b">🎯 시작 무기가 보스에게 피해 ×${BOSS_WPN[h.start]}</div>` : ''}`
              : `<div class="ds">${h.unlock + 1}단계를 클리어하면 열려요</div>`}`;
     if (open) el.onclick = () => pickHero(k);
     box.appendChild(el);
